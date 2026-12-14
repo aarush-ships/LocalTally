@@ -15,7 +15,7 @@ import androidx.room.RoomDatabase
         OwnAccountEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class LocalTallyDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
@@ -34,7 +34,9 @@ abstract class LocalTallyDatabase : RoomDatabase() {
                     context.applicationContext,
                     LocalTallyDatabase::class.java,
                     "localtally.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
+                )
+                    // No destructive fallback: a ledger must never be wiped on upgrade.
+                    // Add a Migration for every future version bump.
                     .build()
                     .also { INSTANCE = it }
             }

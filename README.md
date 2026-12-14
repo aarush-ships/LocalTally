@@ -96,7 +96,11 @@ gradle testDebugUnitTest
 gradle assembleDebug
 ```
 
-Pushing to `main` automatically runs unit tests (`NotificationParserEngineTest`, `EncryptedBackupCodecTest`), builds the APK, and publishes it as `LocalTally.apk` under [**Releases**](https://github.com/aarush-ships/LocalTally/releases/latest) via [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml).
+Pushing to `main` runs the unit tests (`NotificationParserEngineTest`, `EncryptedBackupCodecTest`, `DeduplicationEngineTest`), builds a **signed release** APK and publishes it as `LocalTally.apk` under [**Releases**](https://github.com/aarush-ships/LocalTally/releases/latest) via [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml). Debug builds are never published.
+
+Publishing needs four repository secrets: `LOCALTALLY_KEYSTORE_BASE64` (the keystore, base64-encoded), `LOCALTALLY_KEYSTORE_PASSWORD`, `LOCALTALLY_KEY_ALIAS` and `LOCALTALLY_KEY_PASSWORD`. Without them CI still runs tests and a debug compile check, but publishes nothing. Keep the keystore backed up: Android only installs updates signed with the same key.
+
+Database changes must ship a Room `Migration`; schemas are exported to `app/schemas/`. There is no destructive fallback, so an update never wipes the ledger.
 
 ## License
 

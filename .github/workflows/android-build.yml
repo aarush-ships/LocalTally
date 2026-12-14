@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      LOCALTALLY_VERSION_CODE: ${{ github.run_number }}
+      LOCALTALLY_VERSION_NAME: 1.0.${{ github.run_number }}
+      HAS_SIGNING_KEY: ${{ secrets.LOCALTALLY_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,20 +35,37 @@ jobs:
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --stacktrace
 
-      - name: Build Debug APK
+      # Pull requests and forks only check that a debug build compiles; debug APKs are
+      # never published, because debuggable builds expose app data over adb.
+      - name: Build Debug APK (check only)
+        if: env.HAS_SIGNING_KEY != 'true'
         run: gradle assembleDebug --stacktrace
 
-      - name: Name APK
-        run: cp app/build/outputs/apk/debug/*.apk LocalTally.apk
+      - name: Restore release keystore
+        if: env.HAS_SIGNING_KEY == 'true'
+        run: |
+          echo "${{ secrets.LOCALTALLY_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "LOCALTALLY_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Upload Debug APK
+      - name: Build signed release APK
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          LOCALTALLY_KEYSTORE_PASSWORD: ${{ secrets.LOCALTALLY_KEYSTORE_PASSWORD }}
+          LOCALTALLY_KEY_ALIAS: ${{ secrets.LOCALTALLY_KEY_ALIAS }}
+          LOCALTALLY_KEY_PASSWORD: ${{ secrets.LOCALTALLY_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/*.apk LocalTally.apk
+
+      - name: Upload release APK
+        if: env.HAS_SIGNING_KEY == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: LocalTally-debug-apk
+          name: LocalTally-release-apk
           path: LocalTally.apk
 
       - name: Publish GitHub Release
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}

@@ -13,14 +13,30 @@ android {
         applicationId = "com.aarush.localtally"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes the run number so every published build can install over the last one.
+        versionCode = (System.getenv("LOCALTALLY_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("LOCALTALLY_VERSION_NAME") ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing comes from CI secrets; nothing secret lives in the repo.
+    val releaseKeystore = System.getenv("LOCALTALLY_KEYSTORE_PATH")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("LOCALTALLY_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LOCALTALLY_KEY_ALIAS")
+                keyPassword = System.getenv("LOCALTALLY_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -49,6 +65,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+ksp {
+    // Export Room schemas so every database version is recorded in git and
+    // migrations can be written and tested against it. Commit app/schemas/.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

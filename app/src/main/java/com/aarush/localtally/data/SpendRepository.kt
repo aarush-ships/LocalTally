@@ -1,5 +1,6 @@
 package com.aarush.localtally.data
 
+import androidx.room.withTransaction
 import com.aarush.localtally.parser.OtpPayload
 import com.aarush.localtally.parser.ParsedTransaction
 import kotlinx.coroutines.flow.Flow
@@ -56,15 +57,21 @@ class SpendRepository(private val db: LocalTallyDatabase) {
         return db.alertLogDao().searchFts(safeFts)
     }
 
-    suspend fun ingestParsedTransaction(parsed: ParsedTransaction) {
-        when (val res = DeduplicationEngine.resolve(parsed, db.transactionDao())) {
-            is DeduplicationEngine.Resolution.InsertNew -> db.transactionDao().insert(res.entity)
+    /**
+     * Read-decide-write runs in one transaction, so two notifications arriving together
+     * cannot both miss each other, and a self-transfer link is never half-written.
+     */
+    suspend fun ingestParsedTransaction(parsed: ParsedTransaction): Unit = db.withTransaction {
+        val ownLast4s = db.ownAccountDao().getAllSnapshot().map { it.last4 }.toSet()
+        when (val res = DeduplicationEngine.resolve(parsed, db.transactionDao(), ownLast4s)) {
+            is DeduplicationEngine.Resolution.InsertNew -> { db.transactionDao().insert(res.entity) }
             is DeduplicationEngine.Resolution.MergeIntoExisting -> db.transactionDao().update(res.updated)
             is DeduplicationEngine.Resolution.LinkSelfTransfer -> {
                 db.transactionDao().update(res.existingUpdated)
                 db.transactionDao().insert(res.newEntity)
             }
         }
+        Unit
     }
 
     suspend fun addManualTransaction(
@@ -172,6 +179,11 @@ class SpendRepository(private val db: LocalTallyDatabase) {
 
     suspend fun importEncryptedBackup(encryptedEnvelope: String, passphrase: String): RestoreSummary {
         val payload = EncryptedBackupCodec.decrypt(encryptedEnvelope, passphrase)
+        // All-or-nothing: a failure part-way through must not leave a half-restored ledger.
+        return db.withTransaction { restorePayload(payload) }
+    }
+
+    private suspend fun restorePayload(payload: BackupPayload): RestoreSummary {
         var txnCount = 0
         for (t in payload.transactions) {
             val insertedId = db.transactionDao().insert(t.copy(id = 0L))
