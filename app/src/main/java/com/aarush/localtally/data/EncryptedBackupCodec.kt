@@ -256,7 +256,9 @@ object EncryptedBackupCodec {
     }
 
     private fun extractJsonString(json: String, key: String): String? {
-        val regex = Regex(""""${Regex.escape(key)}"\s*:\s*(?:null|"((?:\\.|[^"\\])*)")""")
+        // Unrolled, possessive form: `(?:\\.|[^"\\])*` recurses once per character on the JVM
+        // and overflows the stack on long values such as a backup's base64 ciphertext.
+        val regex = Regex(""""${Regex.escape(key)}"\s*:\s*(?:null|"([^"\\]*+(?:\\.[^"\\]*+)*+)")""")
         val m = regex.find(json) ?: return null
         val g = m.groups[1]?.value ?: return null
         return unesc(g)
