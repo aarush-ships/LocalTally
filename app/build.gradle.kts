@@ -108,19 +108,25 @@ dependencies {
 // fails on GitHub runners. Let Gradle fetch it (cached, with retries) and run Robolectric
 // offline against the copy. Keep the version in step with robolectric + sdk in
 // src/test/resources/robolectric.properties.
-val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
-dependencies {
-    // SDK 34 runs the tests; Robolectric also loads app resources with its newest SDK (35).
-    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+//
+// One configuration per jar: in a single configuration Gradle would keep only the newest
+// version of android-all-instrumented. SDK 34 runs the tests; Robolectric also loads app
+// resources with its newest SDK (35).
+val robolectricRuntimes = listOf(
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7",
+).map { version ->
+    configurations.create("robolectricRuntime-$version") { isTransitive = false }.also {
+        dependencies.add(it.name, "org.robolectric:android-all-instrumented:$version")
+    }
 }
 val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
 val copyRobolectricJars by tasks.registering(Copy::class) {
-    from(robolectricRuntime)
+    from(robolectricRuntimes)
     into(robolectricJarsDir)
     doLast {
         val jars = robolectricJarsDir.get().asFile.listFiles().orEmpty().map { "${it.name} (${it.length()} bytes)" }
-        check(jars.size == 2) { "Expected 2 Robolectric runtime jars, found: $jars" }
+        check(jars.size == robolectricRuntimes.size) { "Expected ${robolectricRuntimes.size} Robolectric runtime jars, found: $jars" }
         logger.lifecycle("Robolectric runtime jars: $jars")
     }
 }
