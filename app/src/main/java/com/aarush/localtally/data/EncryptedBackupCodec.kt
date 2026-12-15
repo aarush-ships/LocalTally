@@ -44,6 +44,10 @@ object EncryptedBackupCodec {
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
+    private const val MIN_KDF_ITERATIONS = 10_000L
+    private const val MAX_KDF_ITERATIONS = 1_000_000L
+    private const val MIN_SALT_BYTES = 8
+    private const val MAX_SALT_BYTES = 64
 
     fun encrypt(payload: BackupPayload, passphrase: String): String {
         require(passphrase.length >= 8) { "Passphrase must be at least 8 characters." }
@@ -80,7 +84,13 @@ object EncryptedBackupCodec {
         if (format != FORMAT_ID && format != LEGACY_FORMAT_ID && format != LEGACY_TALLY_FORMAT_ID) {
             throw InvalidBackupPassphraseException("Not a valid LocalTally encrypted backup file.")
         }
-        val iterations = extractJsonLong(envelopeJson, "iterations")?.toInt() ?: KDF_ITERATIONS
+        val iterationsRaw = extractJsonLong(envelopeJson, "iterations") ?: KDF_ITERATIONS.toLong()
+        // Reject (rather than clamp) out-of-range work factors: clamping only guarantees a slow,
+        // pointless KDF run followed by a confusing "wrong passphrase" error.
+        if (iterationsRaw < MIN_KDF_ITERATIONS || iterationsRaw > MAX_KDF_ITERATIONS) {
+            throw InvalidBackupPassphraseException("Unsupported key-derivation iteration count in backup file.")
+        }
+        val iterations = iterationsRaw.toInt()
         val saltB64 = extractJsonString(envelopeJson, "salt")
             ?: throw InvalidBackupPassphraseException("Missing encryption salt.")
         val ivB64 = extractJsonString(envelopeJson, "iv")
@@ -92,8 +102,12 @@ object EncryptedBackupCodec {
         val salt = try { dec.decode(saltB64) } catch (e: Exception) { throw InvalidBackupPassphraseException("Corrupted salt.", e) }
         val iv = try { dec.decode(ivB64) } catch (e: Exception) { throw InvalidBackupPassphraseException("Corrupted IV.", e) }
         val ciphertext = try { dec.decode(ctB64) } catch (e: Exception) { throw InvalidBackupPassphraseException("Corrupted ciphertext.", e) }
+        // Malformed lengths would otherwise surface as raw IllegalArgumentException / crypto errors.
+        if (salt.size < MIN_SALT_BYTES || salt.size > MAX_SALT_BYTES) throw InvalidBackupPassphraseException("Corrupted salt.")
+        if (iv.size != IV_BYTES) throw InvalidBackupPassphraseException("Corrupted IV.")
+        if (ciphertext.size < GCM_TAG_BITS / 8) throw InvalidBackupPassphraseException("Corrupted ciphertext.")
 
-        val secretKey = deriveKey(passphrase, salt, iterations.coerceIn(10_000, 1_000_000))
+        val secretKey = deriveKey(passphrase, salt, iterations)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
 
