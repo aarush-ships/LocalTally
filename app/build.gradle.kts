@@ -118,6 +118,11 @@ val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
 val copyRobolectricJars by tasks.registering(Copy::class) {
     from(robolectricRuntime)
     into(robolectricJarsDir)
+    doLast {
+        val jars = robolectricJarsDir.get().asFile.listFiles().orEmpty().map { "${it.name} (${it.length()} bytes)" }
+        check(jars.size == 2) { "Expected 2 Robolectric runtime jars, found: $jars" }
+        logger.lifecycle("Robolectric runtime jars: $jars")
+    }
 }
 tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricJars)
