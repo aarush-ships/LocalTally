@@ -103,3 +103,24 @@ dependencies {
     testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
+
+// Robolectric downloads its Android runtime jar itself at test time, and that download
+// fails on GitHub runners. Let Gradle fetch it (cached, with retries) and run Robolectric
+// offline against the copy. Keep the version in step with robolectric + sdk in
+// src/test/resources/robolectric.properties.
+val robolectricRuntime: Configuration by configurations.creating { isTransitive = false }
+dependencies {
+    // SDK 34 runs the tests; Robolectric also loads app resources with its newest SDK (35).
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+}
+val robolectricJarsDir = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(robolectricJarsDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJarsDir.get().asFile.absolutePath)
+}
