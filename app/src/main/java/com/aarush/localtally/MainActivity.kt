@@ -10,6 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import com.aarush.localtally.data.BackupFileReader
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -79,28 +85,36 @@ class MainActivity : ComponentActivity() {
         val passphrase = pendingRestorePassphrase
         pendingRestorePassphrase = null
         if (uri != null && !passphrase.isNullOrEmpty()) {
-            try {
-                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            // Read off the main thread with a size cap: the picker can return any file, of any size.
+            lifecycleScope.launch {
+                val content = try {
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.let { BackupFileReader.readCapped(it) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Could not read backup: ${e.message}", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
                 if (content.isNullOrBlank()) {
-                    Toast.makeText(this, "Selected backup file is empty", Toast.LENGTH_LONG).show()
-                    return@registerForActivityResult
+                    Toast.makeText(this@MainActivity, "Selected backup file is empty", Toast.LENGTH_LONG).show()
+                    return@launch
                 }
                 viewModel.importEncryptedBackup(
                     encryptedEnvelope = content,
                     passphrase = passphrase,
                     onSuccess = { s ->
                         Toast.makeText(
-                            this,
+                            this@MainActivity,
                             "Restored ${s.transactionsImported} transactions, ${s.merchantRulesImported} rules, ${s.muteRulesImported} mutes",
                             Toast.LENGTH_LONG
                         ).show()
                     },
                     onError = { err ->
-                        Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, err, Toast.LENGTH_LONG).show()
                     }
                 )
-            } catch (e: Exception) {
-                Toast.makeText(this, "Could not read backup: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }

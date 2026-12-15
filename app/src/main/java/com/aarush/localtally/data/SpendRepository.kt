@@ -1,5 +1,8 @@
 package com.aarush.localtally.data
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.room.withTransaction
 import com.aarush.localtally.parser.OtpPayload
 import com.aarush.localtally.parser.ParsedTransaction
@@ -39,7 +42,12 @@ object OtpVaultStore {
     }
 }
 
-class SpendRepository(private val db: LocalTallyDatabase) {
+class SpendRepository(
+    private val db: LocalTallyDatabase,
+    // PBKDF2 at 210k+ iterations takes seconds on low-end phones; callers launch from
+    // viewModelScope (the main thread), so the key derivation must hop off it.
+    private val cryptoDispatcher: CoroutineDispatcher = Dispatchers.Default
+) {
 
     fun observeTransactions(): Flow<List<TransactionEntity>> = db.transactionDao().observeAll()
     fun observeUnreviewed(): Flow<List<TransactionEntity>> = db.transactionDao().observeUnreviewed()
@@ -160,8 +168,18 @@ class SpendRepository(private val db: LocalTallyDatabase) {
         val sb = StringBuilder("Date,Merchant,Category,Kind,Mode,Amount,Currency,Issuer,Last4,UTR,MergedSources,Excluded\n")
         for (t in rows) {
             val amt = "%.2f".format(Locale.US, t.amountMinor / 100.0)
-            val merchant = t.merchantDisplay.replace("\"", "\"\"")
-            sb.append("\"${fmt.format(Date(t.timestampMs))}\",\"$merchant\",\"${t.category}\",${t.kind},${t.paymentMode},$amt,${t.currency},\"${t.bankOrIssuer}\",\"${t.accountLast4.orEmpty()}\",\"${t.utrRef.orEmpty()}\",${t.sourceCount},${t.isExcluded}\n")
+            sb.append(csvCell(fmt.format(Date(t.timestampMs)))).append(',')
+                .append(csvCell(t.merchantDisplay)).append(',')
+                .append(csvCell(t.category)).append(',')
+                .append(t.kind).append(',')
+                .append(t.paymentMode).append(',')
+                .append(amt).append(',')
+                .append(t.currency).append(',')
+                .append(csvCell(t.bankOrIssuer)).append(',')
+                .append(csvCell(t.accountLast4.orEmpty())).append(',')
+                .append(csvCell(t.utrRef.orEmpty())).append(',')
+                .append(t.sourceCount).append(',')
+                .append(t.isExcluded).append('\n')
         }
         return sb.toString()
     }
@@ -174,11 +192,11 @@ class SpendRepository(private val db: LocalTallyDatabase) {
             muteRules = db.muteRuleDao().getAllSnapshot(),
             ownAccounts = db.ownAccountDao().getAllSnapshot()
         )
-        return EncryptedBackupCodec.encrypt(payload, passphrase)
+        return withContext(cryptoDispatcher) { EncryptedBackupCodec.encrypt(payload, passphrase) }
     }
 
     suspend fun importEncryptedBackup(encryptedEnvelope: String, passphrase: String): RestoreSummary {
-        val payload = EncryptedBackupCodec.decrypt(encryptedEnvelope, passphrase)
+        val payload = withContext(cryptoDispatcher) { EncryptedBackupCodec.decrypt(encryptedEnvelope, passphrase) }
         // All-or-nothing: a failure part-way through must not leave a half-restored ledger.
         return db.withTransaction { restorePayload(payload) }
     }
@@ -205,4 +223,14 @@ class SpendRepository(private val db: LocalTallyDatabase) {
             ownAccountsImported = payload.ownAccounts.size
         )
     }
+}
+
+/**
+ * Quotes one CSV cell. Merchant, category and bank text comes from other apps' notifications, so a
+ * leading =, +, -, @, tab or CR is prefixed with an apostrophe to stop spreadsheet apps from
+ * evaluating it as a formula (CSV/formula injection), and embedded quotes are doubled.
+ */
+internal fun csvCell(value: String): String {
+    val safe = if (value.isNotEmpty() && value[0] in "=+-@\t\r") "'$value" else value
+    return "\"" + safe.replace("\"", "\"\"") + "\""
 }
