@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Policy — LocalTally</title>
+<style>
+  :root { --bg: #F2F2F7; --card: #FFFFFF; --ink: #000000; --ink2: #636366; --sep: #C6C6C8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000000; --card: #1C1C1E; --ink: #FFFFFF; --ink2: #8E8E93; --sep: #38383A; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.6;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+  .meta { font-size: 13px; color: var(--ink2); margin-bottom: 24px; }
+  .card {
+    background: var(--card); border: 0.5px solid var(--sep);
+    border-radius: 16px; padding: 20px 22px; margin-bottom: 14px;
+  }
+  h2 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  p, li { font-size: 14.5px; color: var(--ink2); }
+  ul { padding-left: 18px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  strong { color: var(--ink); }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>LocalTally Privacy Policy</h1>
+  <div class="meta">App: LocalTally (<code>com.aarush.localtally</code>) · Developer: Aarush Gupta · Effective Date: December 4, 2026</div>
+
+  <div class="card">
+    <h2>1. Core Privacy Guarantee (100% On-Device)</h2>
+    <p>LocalTally is built as a strictly offline Android utility. The app <strong>does not declare the <code>android.permission.INTERNET</code> permission</strong>, contains no analytics, advertising, or crash-reporting SDKs, and never transmits, sells, or shares any personal or financial data with the developer or any third party.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. What Data LocalTally Processes Locally</h2>
+    <ul>
+      <li><strong>Notification Content (Optional):</strong> Only after you accept the in-app Prominent Disclosure and explicitly enable Android Notification Access, LocalTally reads incoming payment, banking, and general app notifications locally on your device—including while the app is closed—to log expenses, merge duplicate payment alerts, index searchable notification history, and auto-dismiss promotional notifications you choose to mute.</li>
+      <li><strong>One-Time Passwords (RAM-Only):</strong> When an unredacted OTP notification is detected (on supported Android versions), LocalTally keeps it strictly in volatile memory (RAM) until expiry and copies it using Android's sensitive clipboard flag (<code>EXTRA_IS_SENSITIVE</code>). <strong>OTP codes are never written to disk or backups.</strong></li>
+      <li><strong>Manual Entries &amp; Rules:</strong> Expenses you enter manually, merchant aliases, mute rules, and own-account last-4 suffixes (for self-transfer exclusion) are stored exclusively in an app-private Room SQLite database on your device.</li>
+      <li><strong>SMS &amp; Storage Permissions:</strong> LocalTally <strong>does not request</strong> <code>READ_SMS</code>, <code>RECEIVE_SMS</code>, or broad file-storage permissions.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Local Backups &amp; Data Control</h2>
+    <ul>
+      <li><strong>Encrypted Backups:</strong> When you export a <code>.localtally</code> backup, LocalTally encrypts your ledger and rules locally using your chosen passphrase (PBKDF2-HMAC-SHA256 + AES-256-GCM) and saves the file only to the location you choose via Android's Storage Access Framework.</li>
+      <li><strong>Android Cloud Backup Disabled:</strong> <code>android:allowBackup="false"</code> and data extraction rules exclude LocalTally's local database from automatic cloud sync.</li>
+      <li><strong>Instant Deletion:</strong> You can delete individual transactions, rules, or alerts inside the app at any time, or permanently erase all app data by clearing app storage or uninstalling LocalTally.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>4. Children's Privacy &amp; Contact</h2>
+    <p>LocalTally is a general personal-finance utility and does not knowingly collect data from anyone—including children under 13—because zero data ever leaves the device. For privacy questions or open-source security reports, contact developer <strong>Aarush Gupta</strong> via the project's GitHub repository issues page.</p>
+  </div>
+</div>
+</body>
+</html>

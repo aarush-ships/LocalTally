@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="LocalTally logo">
+  <rect width="512" height="512" rx="114" fill="#0A0A0A"/>
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="34"/>
+  <path d="M256 108 A148 148 0 1 1 108 256" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round">
+    <path d="M205 198 V314"/>
+    <path d="M239 198 V314"/>
+    <path d="M273 198 V314"/>
+    <path d="M307 198 V314"/>
+    <path d="M180 296 L332 216"/>
+  </g>
+</svg>
